@@ -32,6 +32,12 @@ Full formulas, parameter ranges, sources and limits:
 ## Sensitivity (`python analysis/sensitivity.py`, 3 seeds, 30 steps)
 
 Wind, jamming power, swarm size and compute class, for all three mechanisms.
+No nonphysical results. Two trends are flagged as suspicious, both small and with only 3 seeds:
+
+- federated: mean packet error falls from 11.2% to 10.5% as jammer power goes from 30 to 40 dBm.
+  Survivor bias is the likely cause (only links that still work are counted), but this is not checked.
+- split: total bytes fall from 1.35 MB to 1.21 MB as the swarm goes from 40 to 80 drones.
+  The cause is not checked.
 
 ## Found by independent review and fixed
 

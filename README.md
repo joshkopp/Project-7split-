@@ -128,7 +128,7 @@ interval), which is also printed. Unavailable values appear as `null`.
 ## Checking and results
 
 `python analysis/validate.py` (model checks) and `python analysis/results.py`
-(20 seeds per scenario and mechanism). See `RESULTS.md`.
+(20 seeds per scenario and mechanism). See `RESULTS.md`, and `RESULTS_HIFI.md` for high fidelity.
 
 ## Known limitations (read before quoting results)
 

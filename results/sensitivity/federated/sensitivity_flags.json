@@ -1,0 +1,9 @@
+[
+  {
+    "severity": "suspicious",
+    "sweep": "jammer_dbm",
+    "point": "30->40",
+    "key": "per_mean",
+    "message": "fell from 0.1117 to 0.1048"
+  }
+]

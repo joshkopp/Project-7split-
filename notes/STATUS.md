@@ -20,3 +20,5 @@
 | sense | Sonnet | sensing, compute | done |
 | tools | Sonnet | metrics, CLI, presets, sweeps | done |
 | lead | Sonnet | integration, VALIDATION.md | done |
+
+- Lead: 20-seed high-fidelity results (RESULTS_HIFI.md) and sensitivity sweeps rerun on the fixed model.
