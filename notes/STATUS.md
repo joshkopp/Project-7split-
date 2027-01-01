@@ -2,10 +2,11 @@
 
 | Agent | Model | Files | State |
 |---|---|---|---|
-| lead | Sonnet | verification, results, commits | verifying; 20-seed run and fresh review in progress |
+| lead | Sonnet | verification, results, commits | done: 72 tests pass, results in RESULTS.md |
 | ai | Opus | ai_distributed.py, tests/test_split.py, tests/test_federated.py | done |
 | comm | Sonnet | comm.py, tests/test_comm.py | done, 10 tests pass |
 | jamming | Sonnet | jamming.py, tests/test_jamming.py | done, 13 tests pass |
 | scenarios | Sonnet | scenarios.py, tests/test_scenarios.py | done, tests run on real modules |
 | metrics | Sonnet | metrics.py, tests/test_metrics.py | done, 4 tests pass on synthetic records |
 | cli | Sonnet | main.py, README.md | done |
+| reviewer | Opus | read-only review | done: 8 findings, main 4 fixed, rest documented |

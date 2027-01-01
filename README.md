@@ -108,7 +108,7 @@ interval), which is also printed. Unavailable values appear as `null`.
 - Interference: rectangular spectrum, constant power, logistic loss curve. No
   adaptation by either side.
 - **No shared-medium contention.** Transfers never queue behind each other, so
-  latency under load is optimistic. Federated learning asks for 2-5 s of airtime
+  latency under load is optimistic. Federated learning asks for 2-6 s of airtime
   per 1 s step.
 - Failures are instantaneous and permanent. Fault detection takes a fixed 0.5 s,
   which makes up most of the measured recovery time.
@@ -134,6 +134,8 @@ interval), which is also printed. Unavailable values appear as `null`.
   because each drone is limited to 30 ms of compute per frame.
 - Random node loss rarely hits the 2-3 drone split chain, so recovery time needs
   many seeds.
+- The split camera is drawn at random and replaced only if it dies.
+- Do not compare accuracy between mechanisms: their input noise differs.
 - Ensemble picks the best covered of 8 random spots, so participation is
   optimistic. Its accuracy covers only steps that reached a quorum.
 - Test patches are half positives; report the false-positive rate as well.
