@@ -8,4 +8,4 @@
 | jamming | Sonnet | jamming.py, tests/test_jamming.py | working |
 | scenarios | Sonnet | scenarios.py, tests/test_scenarios.py | working |
 | metrics | Sonnet | metrics.py, tests/test_metrics.py | working |
-| cli | Sonnet | main.py, README.md | working |
+| cli | Sonnet | main.py, README.md | done, not yet run against real modules |
