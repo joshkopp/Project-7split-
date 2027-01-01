@@ -15,7 +15,7 @@ from .entities import DroneClass, Swarm
 MAX_TRIES = 3
 MAX_EDGE_LOSS = 0.9          # links at or above this loss are unusable
 HOP_OVERHEAD_S = 0.005       # per-attempt processing and medium access
-REF_PACKET_BYTES = 1024      # packet size behind the edge latency_s used for routing
+REF_PACKET_BYTES = 1024      # mesh packet size; loss and retries apply to each packet
 BACKHAUL_LATENCY_S = 0.6
 BACKHAUL_RATE_BPS = 1e6
 BACKHAUL_ENERGY_FACTOR = 5.0  # backhaul tx costs more per byte than mesh tx
@@ -97,19 +97,25 @@ class MeshNetwork:
         for u, v in zip(route, route[1:]):
             tx, rx = self.swarm[u], self.swarm[v]
             edge = self.graph[u][v]
-            got_through = False
-            for _ in range(MAX_TRIES):
-                if not (tx.alive and rx.alive):
-                    break
-                before = tx.energy_j + rx.energy_j
-                sent = tx.consume(nbytes * tx.spec.tx_j_per_byte)
-                heard = sent and rx.consume(nbytes * rx.spec.rx_j_per_byte)
-                energy += before - tx.energy_j - rx.energy_j
-                latency += HOP_OVERHEAD_S + 8 * nbytes / edge["bandwidth_bps"]
-                on_air += nbytes
-                if heard and self.rng.random() >= edge["loss"]:
-                    got_through = True
-                    break
+            latency += HOP_OVERHEAD_S
+            remaining = int(nbytes)
+            got_through = True
+            while got_through and remaining > 0:
+                size = min(remaining, REF_PACKET_BYTES)
+                remaining -= size
+                got_through = False
+                for attempt in range(MAX_TRIES):
+                    if not (tx.alive and rx.alive):
+                        break
+                    before = tx.energy_j + rx.energy_j
+                    sent = tx.consume(size * tx.spec.tx_j_per_byte)
+                    heard = sent and rx.consume(size * rx.spec.rx_j_per_byte)
+                    energy += before - tx.energy_j - rx.energy_j
+                    latency += (HOP_OVERHEAD_S if attempt else 0.0) + 8 * size / edge["bandwidth_bps"]
+                    on_air += size
+                    if heard and self.rng.random() >= edge["loss"]:
+                        got_through = True
+                        break
             if not got_through:
                 break
             hops += 1

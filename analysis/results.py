@@ -37,7 +37,8 @@ if __name__ == "__main__":
         for scenario, mech, summary in pool.map(one, jobs):
             groups.setdefault((scenario, mech), []).append(summary)
     keys = ("accuracy_last10", "accuracy", "baseline_accuracy", "false_positive_rate",
-            "latency_p50_s", "success_rate", "total_bytes")
+            "latency_p50_s", "success_rate", "total_bytes",
+            "participating", "n_recoveries", "recovery_time_s")
     rows = []
     for (scenario, mech), summaries in groups.items():
         agg = aggregate(summaries)

@@ -168,6 +168,20 @@ def split_checks():
         stress.append({"loss": loss, "success_before": float(np.mean(before)), "success_after": float(np.mean(after))})
     R["split_node_loss"] = stress
 
+    scen = {}
+    for name, power in (("clean", None), ("interference_35dBm", 35)):
+        ok = []
+        for seed in range(2000, 2020):
+            jam = None if power is None else Interferer(np.full(2, 100 * np.sqrt(60) / 2), power)
+            rngs, swarm, net = setup(60, seed, jam)
+            m = ai.make_mechanism("split", swarm, net, rngs["ai"], model=model)
+            for t in range(20):
+                swarm.step(1)
+                net.update(t)
+                ok.append(m.step(t).success)
+        scen[name] = float(np.mean(ok))
+    R["split_random_camera_success"] = scen
+
 
 def data_checks():
     """Is the task trivial or leaking? Compare with brightness-only, linear and shuffled labels."""
@@ -188,6 +202,36 @@ def data_checks():
                  "linear_pixels": float(((linear(xt) @ w > 0) == yt).mean()),
                  "cnn": ai.score(full.forward(xt), yt)[0],
                  "cnn_trained_on_shuffled_labels": ai.score(shuffled.forward(xt), yt)[0]}
+
+
+def ensemble_baselines():
+    """Is the ensemble better than a fair single detector, not just its average member?"""
+    rng = np.random.default_rng(11)
+    data, models = [], []
+    for _ in range(5):
+        x, y = ai.make_patches(1500, rng)
+        x = x + rng.normal(0, 0.15, x.shape).astype(np.float32)
+        data.append((x, y))
+        models.append(ai.train(ai.light_cnn(rng), x, y, rng, epochs=8))
+    pooled = ai.train(ai.light_cnn(rng), np.concatenate([d[0] for d in data]),
+                      np.concatenate([d[1] for d in data]), rng, epochs=8)
+    xv, yv = ai.make_patches(2000, rng)
+    xv = xv + rng.normal(0, 0.15, xv.shape).astype(np.float32)
+    best = int(np.argmax([ai.score(mm.forward(xv), yv)[0] for mm in models]))
+    rows = {"mean_member": [], "best_member": [], "ensemble": [], "one_model_pooled_data": []}
+    for seed in SEEDS:
+        rngs, swarm, net = setup(60, seed)
+        m = ai.make_mechanism("ensemble", swarm, net, rngs["ai"], models=models)
+        for _ in range(20):
+            scene, y = ai.make_patches(64, rngs["ai"])
+            views = m.views(scene, 4)
+            logits = np.array([np.clip(models[i].forward(views[i]), -8, 8) for i in range(4)])
+            acc = ((logits > 0) == (y > 0)).mean(axis=1)
+            rows["mean_member"].append(acc.mean())
+            rows["best_member"].append(((models[best].forward(views[0]) > 0) == (y > 0)).mean())
+            rows["ensemble"].append(((logits.mean(0) > 0) == (y > 0)).mean())
+            rows["one_model_pooled_data"].append(ai.score(pooled.forward(views[0]), y)[0])
+    R["ensemble_baselines"] = {k: float(np.mean(val)) for k, val in rows.items()}
 
 
 def federated_iid():
@@ -232,7 +276,7 @@ def airtime():
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    for f in (percolation, jam_curves, jam_sweep, split_checks, data_checks, federated_iid, airtime):
+    for f in (percolation, jam_curves, jam_sweep, split_checks, data_checks, ensemble_baselines, federated_iid, airtime):
         f()
         print(f.__name__, "done", flush=True)
     (OUT / "validation.json").write_text(json.dumps(R, indent=1, default=float) + "\n")

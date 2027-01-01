@@ -118,3 +118,20 @@ def test_non_iid_data_slows_convergence():
 
     gap = [early_accuracy(True, s) - early_accuracy(False, s) for s in range(3)]
     assert np.mean(gap) > 0.01
+
+
+def test_coordinator_stays_and_failover_uses_its_own_copy(constant_updates):
+    swarm, net, mech = make_fl(["gateway", "worker", "worker", "gateway", "worker"])
+    mech.step(0.0)
+    first = mech.coordinator
+    mech.step(1.0)
+    assert mech.coordinator == first
+    other = 3 if first == 0 else 0
+    mech.copies[other] = np.full_like(mech.weights, 7.0)
+    swarm.fail([first])
+    net.update(2.0)
+    mech._compute = lambda *a: (False, 0.0)      # nobody trains, so the restored copy stays visible
+    mech.step(2.0)
+    assert mech.coordinator != first
+    expected_copy = mech.copies[mech.coordinator]
+    np.testing.assert_array_equal(mech.weights, expected_copy)

@@ -137,3 +137,14 @@ def test_backhaul(loss):
     assert not net.backhaul_send(0, 1000).delivered
     with pytest.raises(ValueError):
         net_for(line(1)).backhaul_send(0, 10)
+
+
+def test_large_messages_are_more_fragile_than_small_ones():
+    swarm = make_swarm(40, np.random.default_rng(0))
+    net = MeshNetwork(swarm, np.random.default_rng(1))
+    a, b = next(iter(net.graph.edges))
+    net.graph[a][b]["loss"] = 0.4
+    net.path = lambda src, dst: [a, b]
+    small = np.mean([net.send(a, b, 80).delivered for _ in range(300)])
+    big = np.mean([net.send(a, b, 10_000).delivered for _ in range(300)])
+    assert small > 0.85 and big < 0.65

@@ -343,6 +343,9 @@ class FederatedLearning(Mechanism):
         self.test = make_patches(test_size, rng)
         self.model = light_cnn(rng)
         self.weights = self.model.get_vector()
+        self.initial_weights = self.weights.copy()
+        self.coordinator: int | None = None
+        self.copies: dict[int, np.ndarray] = {}   # last global model each head received
         # Reference: same architecture, trained centrally on the pooled client data.
         self.central = light_cnn(rng)
         if self.data:
@@ -397,12 +400,18 @@ class FederatedLearning(Mechanism):
         partial, counts, contributed = [], [], 0
         slowest_group = backbone_s = 0.0
         if groups:
-            coord = max(groups, key=lambda h: (len(groups[h]), -h))
+            coord = self.coordinator
+            if coord is None or not self.swarm[coord].alive:
+                new = max(groups, key=lambda h: (len(groups[h]), -h))
+                if coord is not None:
+                    self.weights = self.copies.get(new, self.initial_weights).copy()
+                coord = self.coordinator = new
             for head, members in groups.items():
                 ok, lat = self._between_heads(coord, head, nbytes, cost)
                 backbone_s += lat
                 if not ok:
                     continue
+                self.copies[head] = self.weights.copy()
                 vecs, ns, radio_s, train_s = [], [], 0.0, 0.0
                 for c in members:
                     ok, lat = self._send(head, c, nbytes, cost)
@@ -536,10 +545,15 @@ class SplitComputing(Mechanism):
         """Choose camera drone, chain and cut points with the lowest estimated latency."""
         self.chain = None
         smallest = min(self.unit_flops)
-        cameras = [d for d in self.swarm.alive() if d.spec.has_camera and d.id not in exclude]
-        # Keep the camera drone if possible; otherwise try the fastest few.
-        cameras.sort(key=lambda d: (d.id != self._source, -d.flops_per_s, d.id))
-        for cam in cameras[:5]:
+        # The camera is whichever drone is watching the scene, not the best-placed one.
+        # It is drawn at random and replaced only if it dies.
+        if self._source < 0 or not self.swarm[self._source].alive:
+            alive_cams = [d.id for d in self.swarm.alive() if d.spec.has_camera]
+            if not alive_cams:
+                return False
+            self._source = int(self.rng.choice(alive_cams))
+        exclude = set(exclude) - {self._source}
+        for cam in [self.swarm[self._source]]:
             link: dict[tuple[int, int], tuple[float, float]] = {}
             near = self._distances(cam.id)
             hosts = []
@@ -573,7 +587,6 @@ class SplitComputing(Mechanism):
                         best = (res[0], list(nodes), res[1])
             if best:
                 self.planned_latency_s, self.chain, self.cuts = best
-                self._source = cam.id
                 return True
         return False
 
