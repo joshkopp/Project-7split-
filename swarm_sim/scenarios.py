@@ -22,6 +22,9 @@ class Scenario:
     fail_fraction: tuple[float, float] | None = None   # range, drawn once mid-run
     noise_std: float = 0.0                # synthetic sensor noise
     noise_start: float = 0.0              # fraction of the run at which noise begins
+    jammer_dbm: float | None = None       # abstract interferer at the area centre
+    jammer_bw_hz: float = 20e6
+    jammer_mode: str = "barrage"
 
 
 SCENARIOS: dict[str, Scenario] = {
@@ -36,6 +39,9 @@ SCENARIOS: dict[str, Scenario] = {
     "adversarial": Scenario(
         "Synthetic sensor noise from one third of the way through.",
         noise_std=0.3, noise_start=1 / 3),
+    "interference": Scenario(
+        "Barrage interferer at the area centre, affecting mesh and backhaul.",
+        jammer_dbm=35.0),
 }
 
 
@@ -70,7 +76,12 @@ def run_scenario(name: str, mechanism: str, n_drones: int, seed: int,
     rngs = rng_streams(seed)
     swarm = make_swarm(n_drones, rngs["swarm"], class_mix=scenario.class_mix,
                        compute_scale=scenario.compute_scale)
-    network = comm.MeshNetwork(swarm, rngs["comm"])
+    jammer = None
+    if scenario.jammer_dbm is not None:
+        from .jamming import Interferer
+        jammer = Interferer(pos=np.full(2, swarm.area_m / 2), power_dbm=scenario.jammer_dbm,
+                            bandwidth_hz=scenario.jammer_bw_hz, mode=scenario.jammer_mode)
+    network = comm.MeshNetwork(swarm, rngs["comm"], jammer=jammer)
     if scenario.backhaul_outage or scenario.backhaul_latency_factor != 1.0:
         _degrade_backhaul(network, scenario, rngs["scenario"])
     network.update(0.0)

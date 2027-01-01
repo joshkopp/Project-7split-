@@ -69,6 +69,8 @@ comm, AI and scenario (`entities.rng_streams`).
 - `node_loss`: 10-30% of drones fail mid-run
 - `heterogeneous`
 - `adversarial`: synthetic noise
+- `interference`: a 35 dBm, 20 MHz barrage interferer at the area centre (the
+  power is an arbitrary choice; `analysis/validate.py` sweeps it)
 
 ## How to run
 
@@ -97,6 +99,26 @@ Each run writes a CSV and a dashboard PNG. Each scenario and mechanism pair also
 writes a `_summary.json` with the aggregate over seeds (mean and 95% confidence
 interval), which is also printed. Unavailable values appear as `null`.
 
+## Simplifications
+
+- Idealized sensing: synthetic 16x16 patches; no camera geometry, occlusion model
+  or localization error. Positions are known exactly.
+- Radio: log-distance path loss only. No multipath, fading, shadowing, antenna
+  patterns or terrain.
+- Interference: rectangular spectrum, constant power, logistic loss curve. No
+  adaptation by either side.
+- **No shared-medium contention.** Transfers never queue behind each other, so
+  latency under load is optimistic. Federated learning asks for 2-5 s of airtime
+  per 1 s step.
+- Failures are instantaneous and permanent. Fault detection takes a fixed 0.5 s,
+  which makes up most of the measured recovery time.
+- Motion is 2-D constant speed with wall bounces, and costs no energy.
+
+## Checking and results
+
+`python analysis/validate.py` (model checks) and `python analysis/results.py`
+(20 seeds per scenario and mechanism). See `RESULTS.md`.
+
 ## Known limitations (read before quoting results)
 
 - A federated round takes several modelled seconds but counts as one 1 s step;
@@ -105,6 +127,8 @@ interval), which is also printed. Unavailable values appear as `null`.
   reference does not, so the two are not a like-for-like comparison.
 - Summary accuracy for federated learning averages every round, including the
   untrained early ones. Use the per-round CSV for final accuracy.
+- `jammed_backhaul` is a random-drop and delay wrapper on the backhaul, not the
+  interferer model. Use `interference` for that.
 - `jammed_backhaul` does not affect split or ensemble, which never use backhaul.
 - Split inference is slower than one worker without a compute cap. It helps only
   because each drone is limited to 30 ms of compute per frame.

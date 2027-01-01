@@ -200,3 +200,16 @@ def test_runs_on_the_real_mesh_with_node_loss(name):
     assert sum(r.bytes for r in recs) == net.total_bytes
     if name == "split":
         assert recs[5].recovery_time_s > 0
+
+
+def test_split_latency_matches_hand_calculation(model):
+    swarm, net, mech = make_split(model)
+    mech.step(0.0)
+    rec = mech.step(1.0)          # chain already built: pure inference
+    chain, cuts = mech.chain, mech.cuts
+    compute = sum(sum(mech.unit_flops[cuts[k]:cuts[k + 1]]) / swarm[n].flops_per_s
+                  for k, n in enumerate(chain))
+    transfer = sum(net.send(chain[k - 1], chain[k], mech.boundary_bytes[cuts[k]]).latency_s
+                   for k in range(1, len(chain)))
+    transfer += net.send(chain[-1], chain[0], mech.frame_patches + ai.HEADER_BYTES).latency_s
+    assert rec.latency_s == pytest.approx(compute + transfer, rel=1e-6)

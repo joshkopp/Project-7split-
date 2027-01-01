@@ -8,6 +8,9 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import platform
+import sys
+from importlib.metadata import version
 from pathlib import Path
 
 import numpy as np
@@ -72,6 +75,13 @@ def main(argv: list[str] | None = None) -> int:
     args.out.mkdir(parents=True, exist_ok=True)
 
     sizes = args.sizes or [args.n_drones]
+    # Record what produced these files.
+    manifest = {
+        "argv": list(sys.argv[1:] if argv is None else argv), "seeds": seeds, "steps": args.steps,
+        "python": platform.python_version(),
+        "packages": {p: version(p) for p in ("numpy", "scipy", "networkx", "matplotlib")},
+    }
+    (args.out / "run_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     for scenario in scenarios:
         for mechanism in mechanisms:
             by_size = {}

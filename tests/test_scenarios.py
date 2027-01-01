@@ -3,7 +3,12 @@ import sys
 import types
 from dataclasses import dataclass
 
+import numpy as np
 import pytest
+
+from swarm_sim.comm import MeshNetwork
+from swarm_sim.entities import make_swarm, rng_streams
+from swarm_sim.jamming import Interferer
 
 from swarm_sim.entities import StepRecord
 from swarm_sim.scenarios import SCENARIOS, run_scenario
@@ -77,7 +82,7 @@ def run(name, seed=1, **kw):
 
 def test_scenario_names():
     assert set(SCENARIOS) == {"baseline", "jammed_backhaul", "node_loss",
-                              "heterogeneous", "adversarial"}
+                              "heterogeneous", "adversarial", "interference"}
 
 
 def test_unknown_scenario():
@@ -124,3 +129,20 @@ def test_same_seed_identical_real_modules(mechanism):
     a, b = (run_scenario("jammed_backhaul", mechanism, 40, 3, steps=8) for _ in range(2))
     assert len(a.rows) == 8
     assert repr(a.rows) == repr(b.rows)
+
+
+def test_interference_scenario_degrades_the_real_mesh():
+    def run(name):
+        return run_scenario(name, "federated", 60, 3, steps=5)
+
+    def lcf(name):
+        scenario = SCENARIOS[name]
+        swarm = make_swarm(60, rng_streams(3)["swarm"])
+        jammer = None
+        if scenario.jammer_dbm is not None:
+            jammer = Interferer(pos=np.full(2, swarm.area_m / 2), power_dbm=scenario.jammer_dbm,
+                                bandwidth_hz=scenario.jammer_bw_hz)
+        return MeshNetwork(swarm, np.random.default_rng(0), jammer).graph.number_of_edges()
+
+    assert lcf("interference") < 0.8 * lcf("baseline")
+    assert repr(run("interference").rows) != repr(run("baseline").rows)

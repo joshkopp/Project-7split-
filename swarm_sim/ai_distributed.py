@@ -327,17 +327,19 @@ class FederatedLearning(Mechanism):
 
     def __init__(self, swarm, network, rng, clients_per_round: int = 12, local_epochs: int = 2,
                  lr: float = 0.3, label_alpha: float = 0.5, samples_range=(30, 120),
-                 test_size: int = 600, baseline_epochs: int = 8):
+                 test_size: int = 600, baseline_epochs: int = 8, iid: bool = False):
         super().__init__(swarm, network, rng)
         self.clients_per_round, self.local_epochs, self.lr = clients_per_round, local_epochs, lr
         self.data: dict[int, tuple[np.ndarray, np.ndarray]] = {}
         for d in swarm.drones:
             if d.spec.has_camera:
                 # Non-IID: terrain follows start quadrant, label mix is Beta-skewed.
+                # iid=True is the control: balanced labels, mixed terrain.
                 east, north = (d.pos > swarm.area_m / 2).astype(int)
+                share = float(rng.beta(label_alpha, label_alpha))
                 self.data[d.id] = make_patches(int(rng.integers(*samples_range)), rng,
-                                               float(rng.beta(label_alpha, label_alpha)),
-                                               int(east + 2 * north))
+                                               0.5 if iid else share,
+                                               None if iid else int(east + 2 * north))
         self.test = make_patches(test_size, rng)
         self.model = light_cnn(rng)
         self.weights = self.model.get_vector()

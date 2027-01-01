@@ -107,3 +107,14 @@ def test_global_accuracy_improves_and_is_reproducible():
     first, last = a[0].accuracy, np.mean([r.accuracy for r in a[-5:]])
     assert last > 0.75 and last > first + 0.15
     assert a[-1].baseline_accuracy >= last - 0.03
+
+
+def test_non_iid_data_slows_convergence():
+    def early_accuracy(iid, seed):
+        swarm = line_swarm(["gateway"] + ["worker"] * 15)
+        mech = ai.make_mechanism("federated", swarm, FakeNetwork(swarm), np.random.default_rng(seed),
+                                 test_size=500, baseline_epochs=1, iid=iid)
+        return np.mean([mech.step(float(t)).accuracy for t in range(20)])
+
+    gap = [early_accuracy(True, s) - early_accuracy(False, s) for s in range(3)]
+    assert np.mean(gap) > 0.01
