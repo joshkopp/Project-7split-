@@ -66,6 +66,8 @@ def _flag(severity: str, sweep: str, point: str, key: str, message: str) -> dict
 def check_rows(rows: list[dict], sweep: str, point: str) -> list[dict]:
     """Range and availability checks on one run's rows. NaN means 'unavailable'."""
     flags = []
+    if rows and not any(r.get("success") for r in rows):
+        flags.append(_flag("suspicious", sweep, point, "success_rate", "every step failed (infeasible setup?)"))
     for key, (low, high) in BOUNDS.items():
         a = np.array([r.get(key, np.nan) for r in rows], dtype=float)
         if np.isinf(a).any():

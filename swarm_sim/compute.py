@@ -46,6 +46,7 @@ def load_profile(name: str) -> HardwareProfile:
 class ComputeModel:
     def __init__(self, profile_names: list[str], ambient_c: float):
         self.profiles = [load_profile(n) for n in profile_names]
+        self.speed_frac = np.ones(len(profile_names))
         n = len(self.profiles)
         self.ambient_c = float(ambient_c)
         self.temperature_c = np.full(n, self.ambient_c)
@@ -58,6 +59,10 @@ class ComputeModel:
         self._busy_s = np.zeros(n)     # queued work not yet turned into heat
         self._heat_j = np.zeros(n)
 
+    def set_speed(self, frac) -> None:
+        """Per-drone speed multiplier (unit-to-unit compute spread)."""
+        self.speed_frac = np.asarray(frac, float)
+
     def set_dvfs(self, drone_id: int, level_frac: float) -> None:
         """Request a clock level; snapped to the nearest one the profile offers."""
         levels = self.profiles[drone_id].dvfs_levels_frac
@@ -69,6 +74,13 @@ class ComputeModel:
             f = min(f, self.profiles[drone_id].throttle_clock_frac)
         return f
 
+    def seconds(self, drone_id: int, flops: float) -> float:
+        """Time a job would take now, without running or billing it."""
+        p = self.profiles[drone_id]
+        speed = self.speed_frac[drone_id]
+        core_s = flops / (p.peak_tops * 1e12 * p.efficiency_frac * self.clock_frac(drone_id) * speed)
+        return float(max(core_s, DEFAULT_BYTES_PER_FLOP * flops / (p.mem_bandwidth_gb_s * 1e9 * speed)))
+
     def run(self, drone_id: int, flops: float, bytes_accessed: float | None = None
             ) -> tuple[float, float]:
         """(seconds, joules above idle). Idle power is billed separately."""
@@ -76,8 +88,8 @@ class ComputeModel:
         if bytes_accessed is None:
             bytes_accessed = DEFAULT_BYTES_PER_FLOP * flops
         f = self.clock_frac(drone_id)
-        core_s = flops / (p.peak_tops * 1e12 * p.efficiency_frac * f)
-        mem_s = bytes_accessed / (p.mem_bandwidth_gb_s * 1e9)
+        core_s = flops / (p.peak_tops * 1e12 * p.efficiency_frac * f * self.speed_frac[drone_id])
+        mem_s = bytes_accessed / (p.mem_bandwidth_gb_s * 1e9 * self.speed_frac[drone_id])
         seconds = max(core_s, mem_s)
         volt = p.v_min_frac + (1 - p.v_min_frac) * f
         dynamic_w = (p.active_w - p.idle_w) * f * volt ** 2   # P ~ f V^2

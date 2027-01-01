@@ -213,7 +213,8 @@ class MetricsLog:
         for cls, color in zip(DroneClass, _COLORS):
             energy.plot(t, self._col(f"energy_used_{cls.value}_j"), color=color,
                         linewidth=2, label=cls.value)
-        _style(energy, "Mean energy used per drone (modelled)", "time (s)", "J")
+        _style(energy, "Compute + radio energy per drone (modelled)" if self.meta.get("fidelity") == "high"
+               else "Mean energy used per drone (modelled)", "time (s)", "J")
         energy.legend(frameon=False)
 
         times = np.asarray(self._col("recovery_time_s"), dtype=float)

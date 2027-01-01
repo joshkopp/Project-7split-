@@ -520,6 +520,7 @@ class SplitComputing(Mechanism):
                  epochs: int = 6, model: TinyCNN | None = None):
         super().__init__(swarm, network, rng)
         self.frame_patches, self.budget_s = frame_patches, budget_s
+        self.budget_flops: float | None = None   # high fidelity: fixed per-drone work cap
         self.min_chain, self.max_chain = min_chain, max_chain
         self.max_candidates = max_candidates
         self.detect_timeout_s, self.replan_s = detect_timeout_s, replan_s
@@ -569,7 +570,7 @@ class SplitComputing(Mechanism):
             hosts = []
             for d in self.swarm.alive():
                 if (d.id in near and d.id != cam.id and d.id not in exclude
-                        and d.flops_per_s * self.budget_s >= smallest):
+                        and self._budget(d) >= smallest):
                     hosts.append((near[d.id] + sum(self.unit_flops) / d.flops_per_s, d.id))
             pool = [i for _, i in sorted(hosts)[:self.max_candidates]]
             for b in pool:
@@ -591,7 +592,7 @@ class SplitComputing(Mechanism):
                         return fixed + per_byte * nbytes
 
                     res = partition(self.unit_flops, self.boundary_bytes,
-                                    [d.flops_per_s * self.budget_s for d in drones],
+                                    [self._budget(d) for d in drones],
                                     [d.flops_per_s for d in drones], transfer)
                     if res and (best is None or res[0] < best[0]):
                         best = (res[0], list(nodes), res[1])
@@ -599,6 +600,9 @@ class SplitComputing(Mechanism):
                 self.planned_latency_s, self.chain, self.cuts = best
                 return True
         return False
+
+    def _budget(self, drone: Drone) -> float:
+        return drone.flops_per_s * self.budget_s if self.budget_flops is None else self.budget_flops
 
     def _distribute(self, cost: _Costs) -> tuple[int | None, float]:
         """Send block weights to the chain. Returns (unreachable node or None, seconds)."""

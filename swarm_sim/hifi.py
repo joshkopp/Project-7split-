@@ -6,6 +6,7 @@ Synthetic data only; no weapons, targeting or real drone interfaces.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -17,6 +18,7 @@ DEFAULT_PRESET = "clear"
 PROFILE_BY_CLASS = {"scout": "mcu", "worker": "embedded_soc", "gateway": "embedded_soc"}
 AVIONICS_W = {"scout": 2.0, "worker": 5.0, "gateway": 8.0}     # modelling assumption, 1-15 W
 NOMINAL_CONTRAST = 0.5
+SPLIT_WORK_CAP = 0.7     # each drone may hold at most this share of a frame (modelling assumption)
 _CONFIG = Path(__file__).resolve().parents[1] / "config" / "environment.json"
 
 
@@ -60,7 +62,8 @@ class HifiWorld:
 
     def _flops_per_s(self, i: int) -> float:
         p = self.compute.profiles[i]
-        return p.peak_tops * 1e12 * p.efficiency_frac * self.compute.clock_frac(i)
+        return (p.peak_tops * 1e12 * p.efficiency_frac * self.compute.clock_frac(i)
+                * self.compute.speed_frac[i])
 
     def alive_mask(self) -> np.ndarray:
         return np.array([d.alive for d in self.swarm.drones])
@@ -131,12 +134,13 @@ class HifiWorld:
 
 def run_hifi(name: str, scenario, mechanism: str, n_drones: int, seed: int, steps: int,
              dt_s: float, overrides: dict, degrade_backhaul, fail_some):
+    from . import rf
     from .ai_distributed import SENSOR_NOISE, make_mechanism
     from .comm import HighFidelityMesh
     from .jamming import Interferer
     from .metrics import MetricsLog
 
-    unknown = set(overrides) - {"preset", "jammer_dbm", "hardware"}
+    unknown = set(overrides) - {"preset", "jammer_dbm", "hardware", "path_loss_exp"}
     if unknown:
         raise ValueError(f"unknown overrides {sorted(unknown)}")
     rngs = rng_streams(seed)
@@ -144,35 +148,32 @@ def run_hifi(name: str, scenario, mechanism: str, n_drones: int, seed: int, step
                        compute_scale=scenario.compute_scale)
     preset = overrides.get("preset", DEFAULT_PRESET)
     world = HifiWorld(swarm, seed, preset, overrides.get("hardware"))
-    # keep the scenario's compute spread on top of the hardware profiles
-    spread = np.ones(n_drones)
-    if scenario.compute_scale != (1.0, 1.0):
-        spread = np.random.default_rng([seed, 11]).uniform(*scenario.compute_scale, n_drones)
-
-    def apply_spread():
-        for d in swarm.drones:
-            d.flops_per_s *= spread[d.id]
-
-    apply_spread()
+    if scenario.compute_scale != (1.0, 1.0):    # compute spread on top of the hardware profiles
+        world.compute.set_speed(np.random.default_rng([seed, 11]).uniform(*scenario.compute_scale, n_drones))
+        world._sync_drones()
     power_dbm = overrides.get("jammer_dbm", scenario.jammer_dbm)
     jammer = None
     if power_dbm is not None:
         jammer = Interferer(pos=np.full(2, swarm.area_m / 2), power_dbm=power_dbm,
                             bandwidth_hz=scenario.jammer_bw_hz, mode=scenario.jammer_mode)
-    network = HighFidelityMesh(swarm, rngs["comm"], env=world.env, jammer=jammer, dt_s=dt_s)
+    params = None
+    if "path_loss_exp" in overrides:
+        params = replace(rf.RadioParams(), exponent_los=overrides["path_loss_exp"])
+    network = HighFidelityMesh(swarm, rngs["comm"], env=world.env, jammer=jammer, dt_s=dt_s, params=params)
     if scenario.backhaul_outage or scenario.backhaul_latency_factor != 1.0:
         degrade_backhaul(network, scenario, rngs["scenario"])
     network.update(0.0, dt_s)
     mech = make_mechanism(mechanism, swarm, network, rngs["ai"])
     mech.compute_model = world.compute
     mech.visibility = world.visible
+    if mechanism == "split":
+        mech.budget_flops = SPLIT_WORK_CAP * sum(mech.unit_flops)
     log = MetricsLog({"scenario": name, "mechanism": mechanism, "n_drones": n_drones, "seed": seed,
                       "steps": steps, "dt": dt_s, "fidelity": "high", "preset": preset})
 
+    t, delivered = 0.0, world.battery.delivered_j.copy()
     for i in range(steps):
-        t = i * dt_s
         world.advance(dt_s)
-        apply_spread()
         if scenario.fail_fraction and i == steps // 2:
             fail_some(swarm, scenario.fail_fraction, rngs["scenario"])
         network.update(t, dt_s)
@@ -184,6 +185,25 @@ def run_hifi(name: str, scenario, mechanism: str, n_drones: int, seed: int, step
             extra = float(np.hypot(extra, scenario.noise_std))
         mech.breakdown = {"compute": 0.0, "queue": 0.0, "transmit": 0.0}
         record = mech.step(t, noise_std=extra)
-        world.settle(dt_s)
-        log.add(record, swarm, network, extra=world.row(network, mech, sense))
+        duration = dt_s
+        if np.isfinite(record.latency_s) and record.latency_s > dt_s:
+            duration = float(record.latency_s)
+            world.advance(duration - dt_s)
+        world.settle(duration)
+        extra_cols = world.row(network, mech, sense)
+        # 4. energy actually taken from the battery packs (includes propulsion)
+        used = world.battery.delivered_j - delivered
+        for cls in DroneClass:
+            mask = np.array([c == cls.value for c in world.classes])
+            extra_cols[f"battery_used_{cls.value}_j"] = float(used[mask].mean()) if mask.any() else np.nan
+        # 6. connectivity, so latency is never read without it
+        extra_cols["usable_links"] = network.graph.number_of_edges()
+        extra_cols["largest_component"] = network.largest_component_fraction()
+        t += duration
+        extra_cols["end_time_s"] = t
+        camera = getattr(mech, "_source", -1)
+        extra_cols["camera_class"] = world.classes[camera] if camera >= 0 else ""
+        extra_cols["solo_latency_s"] = (world.compute.seconds(camera, sum(mech.unit_flops))
+                                        if camera >= 0 and mechanism == "split" else np.nan)
+        log.add(record, swarm, network, extra=extra_cols)
     return log

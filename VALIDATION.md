@@ -31,28 +31,34 @@ Full formulas, parameter ranges, sources and limits:
 
 ## Sensitivity (`python analysis/sensitivity.py`, 3 seeds, 30 steps)
 
-Wind, jamming power, swarm size and compute class, for all three mechanisms. No result was
-flagged nonphysical. Two split-inference trends were flagged "suspicious" and need a proper look:
+Wind, jamming power, swarm size and compute class, for all three mechanisms.
 
-- Traffic fell from 40 to 80 drones. Likely cause: seeds placing the camera differently.
-- Compute latency was zero with the MCU profile. Likely cause: an MCU cannot host any layer
-  within the 30 ms budget, so the camera's partner does no work.
+## Found by independent review and fixed
 
-Both explanations are unverified.
+Split computing did not actually split, the heterogeneous compute spread was not billed,
+battery energy was not logged, long federated rounds did not delay later steps, and links
+were not reported beside latency.
 
 ## What to be careful about in a paper
 
 - **Path-loss exponent (2.7) largely decides connectivity.** At 2.3 the mesh is nearly one hop. Sweep it.
-- **Thermal throttling never happens in a 300 s run.** It starts after roughly 150 s of *full* load,
-  and this workload is far lighter.
+- **Thermal throttling never happens here.** The embedded SoC needs about 185 s of *full* load
+  at 25 C (315 s at the default 15 C), the MCU never throttles, and this workload is far lighter.
+- **Split computing is forced.** Each drone may hold at most 70% of a frame (an assumption).
+  Without that cap one drone runs the model far faster than the swarm does.
+- **Wind and battery do not change any mission outcome** in runs this short: no drone runs flat.
+- **Detection range is diagnostic only.** It does not decide which drones take part.
+- **`jammed_backhaul` does not affect split or ensemble**, which never use backhaul.
+- Mean latency can *fall* as jamming rises, because only successful operations are counted.
+  Always report it with success rate and usable links. Mean packet error counts usable links only.
+- Split latency depends mostly on whether the camera is a scout or a worker. Report them apart.
 - **Hardware profiles are much faster than the low-fidelity constants**, so do not compare latency
   between fidelities.
 - **Detection range is a feature-level model**, not a trained detector. Clear-weather sensor noise
   at flying height adds almost nothing to the classifier; fog and night do.
-- Federated rounds can be longer than one step. Latency columns for compute, queue and transmit are
+- A federated round longer than a step delays the next one (see `end_time_s`). Latency columns for compute, queue and transmit are
   **sums over all operations**, not the critical path.
 - No multipath delay, Doppler or explicit packet collisions. Gusts are the same everywhere.
 - Strong wind (above about 12 m/s) can push small drones outside the area.
 - Navigation spoofing exists as a position/clock offset but no scenario uses it.
-- This round had no independent review. The last review of the low-fidelity model found serious
-  errors that all tests had passed.
+- One independent review has been done. It is not proof that no errors remain.
