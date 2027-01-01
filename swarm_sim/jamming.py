@@ -104,3 +104,73 @@ def backhaul_loss(gateway_pos, t: float = 0.0, jammer: Interferer | None = None)
     if jammer is not None:
         interference = jammer.interference_dbm(gateway_pos, center_hz, bw_hz, t) - BACKHAUL_GAIN_DB
     return _loss(_sinr_db(noise + BACKHAUL_SNR_DB, noise, interference))
+
+
+# ------------------------------------------------------------------ high fidelity
+# Used only by comm.HighFidelityMesh. Everything above is the low-fidelity model and is unchanged.
+
+def spectral_overlap(jammer: Interferer, link_center_hz: float, link_bw_hz: float, t: float,
+                     filter_order: int | None = None) -> float:
+    """Share of the emitted power that passes the receiver filter: integral of S_j(f)|H(f)|^2 df.
+
+    The source spectrum is flat over its current band. filter_order=None is an ideal filter,
+    otherwise a Butterworth response of that order, which lets adjacent-channel power through.
+    """
+    if jammer.mode == "off":
+        return 0.0
+    center, width = jammer._band(t)
+    if filter_order is None:
+        return jammer.overlap(link_center_hz, link_bw_hz, t) * link_bw_hz / width
+    f = np.linspace(center - width / 2, center + width / 2, 2001)
+    response = 1.0 / (1.0 + (2.0 * (f - link_center_hz) / link_bw_hz) ** (2 * filter_order))
+    return float(np.mean((response[1:] + response[:-1]) / 2))
+
+
+def hit_profile(jammer: Interferer | None, centers_hz, link_bw_hz: float, t: float,
+                window_s: float = 0.0, samples: int = 32) -> tuple[float, float]:
+    """(fraction of channel-time hit, mean power share while hit) for packets hopping over centers_hz.
+
+    Partial-band and swept interference hit some packets hard and miss the rest, so averaging
+    the power over all packets would be wrong. The window is sampled at its sub-interval midpoints.
+    """
+    if jammer is None or jammer.mode == "off":
+        return 0.0, 0.0
+    times = [t]
+    if jammer.mode == "sweep" and window_s > 0:
+        times = t + (np.arange(samples) + 0.5) / samples * window_s
+    shares = np.array([spectral_overlap(jammer, c, link_bw_hz, s) for s in times for c in centers_hz])
+    hit = shares > 0
+    return (float(hit.mean()), float(shares[hit].mean())) if hit.any() else (0.0, 0.0)
+
+
+def jam_to_signal_db(jam_dbm, signal_dbm, jam_path_db, signal_path_db, share=1.0,
+                     rx_gain_to_jam_db=0.0, rx_gain_to_signal_db=0.0):
+    """J/S at the receiver input from both link budgets. Powers are EIRP; share is the spectral overlap."""
+    with np.errstate(divide="ignore"):
+        in_band = 10.0 * np.log10(share)
+    return ((np.asarray(jam_dbm, float) - jam_path_db + rx_gain_to_jam_db + in_band)
+            - (np.asarray(signal_dbm, float) - signal_path_db + rx_gain_to_signal_db))
+
+
+@dataclass
+class NavigationOffset:
+    """Abstract navigation error: a drifting position and clock offset inside a radius.
+
+    Only the resulting error is modelled. Nothing about how such an error is caused is represented.
+    """
+    center: np.ndarray               # (2,) m
+    radius_m: float = 300.0          # assumption, 50-1000 m
+    start_s: float = 0.0
+    drift_mps: float = 1.0           # assumption, 0.1-5 m/s
+    max_offset_m: float = 50.0       # assumption, 5-200 m
+    heading_rad: float = 0.0
+    clock_drift_s_per_s: float = 1e-8
+
+    def offset(self, pos, t: float) -> tuple[np.ndarray, np.ndarray]:
+        """(position offset (M, 2) in m, clock offset (M,) in s) for positions (M, 2)."""
+        pos = np.atleast_2d(np.asarray(pos, float))[:, :2]
+        inside = np.linalg.norm(pos - np.asarray(self.center, float), axis=1) <= self.radius_m
+        elapsed = max(0.0, t - self.start_s)
+        size = min(self.drift_mps * elapsed, self.max_offset_m)
+        heading = np.array([np.cos(self.heading_rad), np.sin(self.heading_rad)])
+        return inside[:, None] * size * heading, inside * self.clock_drift_s_per_s * elapsed
