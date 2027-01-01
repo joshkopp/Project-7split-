@@ -48,6 +48,8 @@ def build_parser() -> argparse.ArgumentParser:
                       help="several swarm sizes; also plots communication load vs size")
     p.add_argument("--seed", required=True, type=_int_in(0))
     p.add_argument("--steps", type=_int_in(1), default=60)
+    p.add_argument("--fidelity", choices=("low", "high"), default="low",
+                   help="high adds physics models and a second dashboard")
     p.add_argument("--seeds", type=_int_in(1), default=1,
                    help="number of consecutive seeds, starting at --seed")
     p.add_argument("--out", type=Path, default=Path("out"))
@@ -81,6 +83,10 @@ def main(argv: list[str] | None = None) -> int:
         "python": platform.python_version(),
         "packages": {p: version(p) for p in ("numpy", "scipy", "networkx", "matplotlib")},
     }
+    high = args.fidelity == "high"
+    if high:   # low-fidelity files stay as they were
+        manifest["fidelity"] = args.fidelity
+    extra_args = {"fidelity": "high"} if high else {}
     (args.out / "run_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     for scenario in scenarios:
         for mechanism in mechanisms:
@@ -89,14 +95,18 @@ def main(argv: list[str] | None = None) -> int:
                 stem = f"{scenario}_{mechanism}_n{n}"
                 summaries = []
                 for seed in seeds:
-                    log = run_scenario(scenario, mechanism, n, seed, steps=args.steps)
+                    log = run_scenario(scenario, mechanism, n, seed, steps=args.steps,
+                                       **extra_args)
                     log.to_csv(args.out / f"{stem}_seed{seed}.csv")
                     log.plot_dashboard(args.out / f"{stem}_seed{seed}.png")
+                    if high:
+                        log.plot_physics(args.out / f"{stem}_seed{seed}_physics.png")
                     summaries.append(log.summary())
                 by_size[n] = aggregate(summaries)
                 result = _jsonable({
                     "scenario": scenario, "mechanism": mechanism, "n_drones": n,
                     "steps": args.steps, "seeds": seeds, "aggregate": by_size[n],
+                    **({"fidelity": "high"} if high else {}),
                 })
                 text = json.dumps(result, indent=2, allow_nan=False)
                 (args.out / f"{stem}_summary.json").write_text(text + "\n")

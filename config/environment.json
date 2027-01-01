@@ -1,0 +1,11 @@
+{
+  "presets": {
+    "calm": {"wind_mean_mps": 0.0, "wind_dir_deg": 270.0, "gust_sigma_mps": 0.0, "gust_tau_s": 5.0, "rain_mm_h": 0.0, "visibility_m": 20000.0, "temperature_c": 15.0, "time_of_day_h": 12.0, "turbulence": false},
+    "clear": {"wind_mean_mps": 2.0, "wind_dir_deg": 270.0, "gust_sigma_mps": 0.5, "gust_tau_s": 5.0, "rain_mm_h": 0.0, "visibility_m": 20000.0, "temperature_c": 15.0, "time_of_day_h": 12.0, "turbulence": false},
+    "windy": {"wind_mean_mps": 8.0, "wind_dir_deg": 270.0, "gust_sigma_mps": 2.5, "gust_tau_s": 5.0, "rain_mm_h": 0.0, "visibility_m": 20000.0, "temperature_c": 12.0, "time_of_day_h": 12.0, "turbulence": false},
+    "storm": {"wind_mean_mps": 12.0, "wind_dir_deg": 270.0, "gust_sigma_mps": 4.0, "gust_tau_s": 5.0, "rain_mm_h": 0.0, "visibility_m": 15000.0, "temperature_c": 10.0, "time_of_day_h": 12.0, "turbulence": false},
+    "rain": {"wind_mean_mps": 4.0, "wind_dir_deg": 270.0, "gust_sigma_mps": 1.0, "gust_tau_s": 5.0, "rain_mm_h": 10.0, "visibility_m": 4000.0, "temperature_c": 10.0, "time_of_day_h": 12.0, "turbulence": false},
+    "fog": {"wind_mean_mps": 1.0, "wind_dir_deg": 270.0, "gust_sigma_mps": 0.3, "gust_tau_s": 5.0, "rain_mm_h": 0.0, "visibility_m": 200.0, "temperature_c": 8.0, "time_of_day_h": 8.0, "turbulence": false},
+    "night": {"wind_mean_mps": 2.0, "wind_dir_deg": 270.0, "gust_sigma_mps": 0.5, "gust_tau_s": 5.0, "rain_mm_h": 0.0, "visibility_m": 20000.0, "temperature_c": 8.0, "time_of_day_h": 0.0, "turbulence": false}
+  }
+}
