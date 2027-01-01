@@ -62,6 +62,17 @@ Network (design contract, `notes/CONTRACT.md`):
 Reproducibility: randomness comes from separate seeded generators for swarm,
 comm, AI and scenario (`entities.rng_streams`).
 
+## High fidelity
+
+```bash
+python -m swarm_sim.main --scenario baseline --mechanism split --n_drones 60 --seed 1 --fidelity high
+python analysis/sensitivity.py
+```
+
+Adds 6-DOF flight, wind, terrain, LiPo batteries, SNR-based links with a shared channel,
+camera sensing and thermal compute limits. Steps are 5 s. Environment presets and hardware
+profiles are in `config/`. See `VALIDATION.md`. `--fidelity low` (default) is unchanged.
+
 ## Scenarios
 
 - `baseline`

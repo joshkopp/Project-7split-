@@ -10,3 +10,13 @@
 | metrics | Sonnet | metrics.py, tests/test_metrics.py | done, 4 tests pass on synthetic records |
 | cli | Sonnet | main.py, README.md | done |
 | reviewer | Opus | read-only review | done: 8 findings, main 4 fixed, rest documented |
+
+## High-fidelity round
+
+| Agent | Model | Part | State |
+|---|---|---|---|
+| flight | Opus | environment, physics, battery | done |
+| rf | Opus | rf, jamming, hi-fi mesh | done |
+| sense | Sonnet | sensing, compute | done |
+| tools | Sonnet | metrics, CLI, presets, sweeps | done |
+| lead | Sonnet | integration, VALIDATION.md | done |
