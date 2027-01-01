@@ -65,11 +65,19 @@ def _fail_some(swarm: Swarm, fraction: tuple[float, float], rng: np.random.Gener
 
 
 def run_scenario(name: str, mechanism: str, n_drones: int, seed: int,
-                 steps: int = 60, dt: float = 1.0):
+                 steps: int = 60, dt: float | None = None, fidelity: str = "low",
+                 overrides: dict | None = None):
     """Run one scenario with one mechanism and return its metrics.MetricsLog."""
     if name not in SCENARIOS:
         raise ValueError(f"unknown scenario {name!r}; choose from {sorted(SCENARIOS)}")
     scenario = SCENARIOS[name]
+    if fidelity == "high":
+        from .hifi import HIFI_DT_S, run_hifi
+        return run_hifi(name, scenario, mechanism, n_drones, seed, steps, dt or HIFI_DT_S,
+                        overrides or {}, _degrade_backhaul, _fail_some)
+    if fidelity != "low" or overrides:
+        raise ValueError("fidelity must be 'low' or 'high'; overrides need 'high'")
+    dt = 1.0 if dt is None else dt
     comm, ai, metrics = (importlib.import_module(f"{__package__}.{m}")
                          for m in ("comm", "ai_distributed", "metrics"))
 

@@ -259,6 +259,10 @@ class Mechanism:
     def __init__(self, swarm: Swarm, network, rng: np.random.Generator):
         self.swarm, self.network, self.rng = swarm, network, rng
         self.last_info: dict = {}   # extra diagnostics for the latest step
+        # High-fidelity hooks, all unset in low fidelity.
+        self.compute_model = None    # compute.ComputeModel
+        self.visibility = None       # (camera ids, spot xy) -> bool mask
+        self.breakdown = {"compute": 0.0, "queue": 0.0, "transmit": 0.0}   # summed over operations
 
     def step(self, t: float, noise_std: float = 0.0) -> StepRecord:
         raise NotImplementedError
@@ -288,20 +292,26 @@ class Mechanism:
             return False, 0.0
         return self._book(self.network.send(src, dst, int(nbytes)), cost)
 
-    @staticmethod
-    def _book(tx, cost: _Costs) -> tuple[bool, float]:
+    def _book(self, tx, cost: _Costs) -> tuple[bool, float]:
+        queue = getattr(tx, "queue_s", 0.0)
+        if np.isfinite(tx.latency_s):
+            self.breakdown["queue"] += queue
+            self.breakdown["transmit"] += max(tx.latency_s - queue, 0.0)
         cost.energy_j += tx.energy_j
         cost.bytes += tx.bytes_on_air
         return tx.delivered, tx.latency_s if np.isfinite(tx.latency_s) else 0.0
 
-    @staticmethod
-    def _compute(drone: Drone, flops: float, cost: _Costs) -> tuple[bool, float]:
+    def _compute(self, drone: Drone, flops: float, cost: _Costs) -> tuple[bool, float]:
         """Charge modelled compute. False if the drone is dead or runs flat."""
         if not drone.alive:
             return False, 0.0
-        joules = flops * drone.spec.j_per_flop
+        if self.compute_model is None:
+            seconds, joules = flops / drone.flops_per_s, flops * drone.spec.j_per_flop
+        else:
+            seconds, joules = self.compute_model.run(drone.id, flops)
+        self.breakdown["compute"] += seconds
         cost.energy_j += min(joules, drone.energy_j)
-        return drone.consume(joules), flops / drone.flops_per_s
+        return drone.consume(joules), seconds
 
 
 # ----------------------------------------------------------------- federated
@@ -728,6 +738,11 @@ class EnsembleDetection(Mechanism):
         spots = self.rng.uniform(0, self.swarm.area_m, (self.candidate_scenes, 2))
         dist = np.linalg.norm(pos[None] - spots[:, None], axis=2)
         seen = dist <= rng_m
+        if self.visibility is not None:     # terrain occlusion
+            for k, spot in enumerate(spots):
+                idx = np.nonzero(seen[k])[0]
+                if len(idx):
+                    seen[k, idx] = self.visibility([cams[j].id for j in idx], spot)
         s = int(np.argmax(seen.sum(axis=1)))
         order = [k for k in np.argsort(dist[s]) if seen[s, k]]
         return [cams[k].id for k in order[:self.max_members]]
