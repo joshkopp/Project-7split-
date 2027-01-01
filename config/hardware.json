@@ -1,0 +1,21 @@
+{
+  "_note": "Nominal, assumed values for three hardware classes; not measurements. Units in key names. Ranges in notes/hifi_sense.md.",
+  "mcu": {
+    "clock_mhz": 480, "peak_tops": 0.00096, "efficiency_frac": 0.3, "mem_bandwidth_gb_s": 0.4,
+    "idle_w": 0.1, "active_w": 0.5, "dram_pj_per_byte": 100,
+    "dvfs_levels_frac": [0.25, 0.5, 1.0], "v_min_frac": 0.7,
+    "r_th_c_per_w": 40, "c_th_j_per_c": 2, "throttle_c": 85, "resume_c": 75, "throttle_clock_frac": 0.5
+  },
+  "embedded_soc": {
+    "clock_mhz": 1500, "peak_tops": 0.048, "efficiency_frac": 0.3, "mem_bandwidth_gb_s": 6,
+    "idle_w": 1.5, "active_w": 6, "dram_pj_per_byte": 100,
+    "dvfs_levels_frac": [0.4, 0.7, 1.0], "v_min_frac": 0.6,
+    "r_th_c_per_w": 12, "c_th_j_per_c": 10, "throttle_c": 80, "resume_c": 70, "throttle_clock_frac": 0.5
+  },
+  "edge_gpu": {
+    "clock_mhz": 921, "peak_tops": 0.472, "efficiency_frac": 0.35, "mem_bandwidth_gb_s": 25.6,
+    "idle_w": 2, "active_w": 10, "dram_pj_per_byte": 70,
+    "dvfs_levels_frac": [0.4, 0.7, 1.0], "v_min_frac": 0.6,
+    "r_th_c_per_w": 9, "c_th_j_per_c": 15, "throttle_c": 85, "resume_c": 75, "throttle_clock_frac": 0.5
+  }
+}
