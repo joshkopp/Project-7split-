@@ -1,0 +1,11 @@
+# Who is working on what
+
+| Agent | Model | Files | State |
+|---|---|---|---|
+| lead | Sonnet | entities.py, integration, commits | foundation done |
+| ai | Opus | ai_distributed.py, tests/test_split.py, tests/test_federated.py | working |
+| comm | Sonnet | comm.py, tests/test_comm.py | working |
+| jamming | Sonnet | jamming.py, tests/test_jamming.py | working |
+| scenarios | Sonnet | scenarios.py, tests/test_scenarios.py | working |
+| metrics | Sonnet | metrics.py, tests/test_metrics.py | working |
+| cli | Sonnet | main.py, README.md | working |
