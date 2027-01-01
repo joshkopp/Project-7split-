@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 
 from .ai_distributed import MECHANISMS
-from .metrics import aggregate
+from .metrics import aggregate, plot_load_vs_size
 from .scenarios import SCENARIOS, run_scenario
 
 MIN_DRONES, MAX_DRONES = 40, 200
@@ -39,7 +39,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--scenario", required=True, choices=[*SCENARIOS, "all"])
     p.add_argument("--mechanism", required=True, choices=[*MECHANISMS, "all"])
-    p.add_argument("--n_drones", required=True, type=_int_in(MIN_DRONES, MAX_DRONES))
+    size = p.add_mutually_exclusive_group(required=True)
+    size.add_argument("--n_drones", type=_int_in(MIN_DRONES, MAX_DRONES))
+    size.add_argument("--sizes", type=_int_in(MIN_DRONES, MAX_DRONES), nargs="+",
+                      help="several swarm sizes; also plots communication load vs size")
     p.add_argument("--seed", required=True, type=_int_in(0))
     p.add_argument("--steps", type=_int_in(1), default=60)
     p.add_argument("--seeds", type=_int_in(1), default=1,
@@ -68,22 +71,28 @@ def main(argv: list[str] | None = None) -> int:
     seeds = list(range(args.seed, args.seed + args.seeds))
     args.out.mkdir(parents=True, exist_ok=True)
 
+    sizes = args.sizes or [args.n_drones]
     for scenario in scenarios:
         for mechanism in mechanisms:
-            stem = f"{scenario}_{mechanism}_n{args.n_drones}"
-            summaries = []
-            for seed in seeds:
-                log = run_scenario(scenario, mechanism, args.n_drones, seed, steps=args.steps)
-                log.to_csv(args.out / f"{stem}_seed{seed}.csv")
-                log.plot_dashboard(args.out / f"{stem}_seed{seed}.png")
-                summaries.append(log.summary())
-            result = _jsonable({
-                "scenario": scenario, "mechanism": mechanism, "n_drones": args.n_drones,
-                "steps": args.steps, "seeds": seeds, "aggregate": aggregate(summaries),
-            })
-            text = json.dumps(result, indent=2, allow_nan=False)
-            (args.out / f"{stem}_summary.json").write_text(text + "\n")
-            print(text)
+            by_size = {}
+            for n in sizes:
+                stem = f"{scenario}_{mechanism}_n{n}"
+                summaries = []
+                for seed in seeds:
+                    log = run_scenario(scenario, mechanism, n, seed, steps=args.steps)
+                    log.to_csv(args.out / f"{stem}_seed{seed}.csv")
+                    log.plot_dashboard(args.out / f"{stem}_seed{seed}.png")
+                    summaries.append(log.summary())
+                by_size[n] = aggregate(summaries)
+                result = _jsonable({
+                    "scenario": scenario, "mechanism": mechanism, "n_drones": n,
+                    "steps": args.steps, "seeds": seeds, "aggregate": by_size[n],
+                })
+                text = json.dumps(result, indent=2, allow_nan=False)
+                (args.out / f"{stem}_summary.json").write_text(text + "\n")
+                print(text)
+            if args.sizes:
+                plot_load_vs_size(by_size, args.out / f"{scenario}_{mechanism}_load_vs_size.png")
     return 0
 
 

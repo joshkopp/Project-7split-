@@ -72,12 +72,13 @@ comm, AI and scenario (`entities.rng_streams`).
 
 ## How to run
 
-Python 3.11.
+Python 3.11 or newer (tested on 3.13).
 
 ```bash
 pip install -r requirements.txt
 python -m swarm_sim.main --scenario baseline --mechanism split --n_drones 60 --seed 1
 python -m swarm_sim.main --scenario all --mechanism all --n_drones 100 --seed 1 --seeds 5
+python -m swarm_sim.main --scenario baseline --mechanism split --sizes 40 80 120 160 200 --seed 1 --seeds 5
 pytest
 ```
 
@@ -86,6 +87,7 @@ pytest
 | `--scenario` | one of the scenarios above, or `all` |
 | `--mechanism` | `federated`, `split`, `ensemble` or `all` |
 | `--n_drones` | 40 to 200 |
+| `--sizes` | instead of `--n_drones`: several sizes, plus a load-vs-size plot |
 | `--seed` | first random seed (0 or more) |
 | `--steps` | steps per run, default 60 |
 | `--seeds` | number of consecutive seeds, default 1 |
@@ -94,3 +96,22 @@ pytest
 Each run writes a CSV and a dashboard PNG. Each scenario and mechanism pair also
 writes a `_summary.json` with the aggregate over seeds (mean and 95% confidence
 interval), which is also printed. Unavailable values appear as `null`.
+
+## Known limitations (read before quoting results)
+
+- A federated round takes several modelled seconds but counts as one 1 s step;
+  drones do not move during it.
+- In `adversarial`, federated clients train on noisy data and the centralized
+  reference does not, so the two are not a like-for-like comparison.
+- Summary accuracy for federated learning averages every round, including the
+  untrained early ones. Use the per-round CSV for final accuracy.
+- `jammed_backhaul` does not affect split or ensemble, which never use backhaul.
+- Split inference is slower than one worker without a compute cap. It helps only
+  because each drone is limited to 30 ms of compute per frame.
+- Random node loss rarely hits the 2-3 drone split chain, so recovery time needs
+  many seeds.
+- Ensemble picks the best covered of 8 random spots, so participation is
+  optimistic. Its accuracy covers only steps that reached a quorum.
+- Test patches are half positives; report the false-positive rate as well.
+- Model settings were tuned on seeds 100-103, after a first look at seeds 0-2.
+- The mesh is sometimes partitioned even without jamming, especially at 40 drones.
